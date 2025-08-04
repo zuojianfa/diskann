@@ -71,6 +71,9 @@ pub struct FileHandle {
     handle: HANDLE,
 }
 
+unsafe impl Send for FileHandle {}
+unsafe impl Sync for FileHandle {}
+
 impl FileHandle {
     /// Creates a new `FileHandle` by opening an existing file with the given access and shared mode.
     ///

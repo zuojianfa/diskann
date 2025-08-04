@@ -13,10 +13,11 @@ use std::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
 use crate::{
     common::{ANNError, ANNResult},
     model::NUM_PQ_CENTROIDS,
+    utils::load_bin,
 };
 
 /// PQ Pivot table loading and calculate distance
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct FixedChunkPQTable {
     /// pq_tables = float array of size [256 * ndims]
     pq_table: Vec<f32>,
@@ -47,6 +48,12 @@ pub struct FixedChunkPQTable {
     /// Map dim offset to chunk index e.g., 8 dims in to 2 chunks
     /// then would be [(0,0), (1,0), (2,0), (3,0), (4,1), (5,1), (6,1), (7,1)]
     dimoffset_chunk_mapping: HashMap<usize, usize>,
+
+    // following are add from c++ code
+    use_rotation: bool,
+    // same as pq_tables, but col-major
+    tables_tr: Vec<f32>,
+    rotmat_tr: Vec<f32>,
 }
 
 impl FixedChunkPQTable {
@@ -72,6 +79,9 @@ impl FixedChunkPQTable {
             chunk_offsets,
             centroids,
             dimoffset_chunk_mapping,
+            use_rotation: false,
+            tables_tr: vec![],
+            rotmat_tr: vec![],
         }
     }
 
@@ -203,6 +213,100 @@ impl FixedChunkPQTable {
         }
 
         Ok(out_vec)
+    }
+}
+
+impl FixedChunkPQTable {
+    /// Loads PQ centroid data from a binary file.
+    /// Supports both OLS and non-OLS execution environments.
+    pub fn load_pq_centroid_bin(&mut self, pq_table_file: &str, num_chunks: usize) {
+        let rotmat_file = format!("{}_rotation_matrix.bin", pq_table_file);
+        let (file_offset_data, mut nr, mut nc) = load_bin::<usize>(pq_table_file, 0).unwrap();
+
+        let mut use_old_filetype = false;
+        if nr != 4 && nr != 5 {
+            println!(
+                "Error reading pq_pivots file {}. Offsets dont contain correct metadata, # offsets = {}, but expecting 4 or 5",
+                pq_table_file, nr
+            );
+            panic!("Error reading pq_pivots file at offsets data.");
+        }
+
+        if nr == 4 {
+            println!(
+                "Offsets: {} {} {} {}",
+                file_offset_data[0], file_offset_data[1], file_offset_data[2], file_offset_data[3]
+            );
+        } else if nr == 5 {
+            use_old_filetype = true;
+            println!(
+                "Offsets: {} {} {} {} {}",
+                file_offset_data[0],
+                file_offset_data[1],
+                file_offset_data[2],
+                file_offset_data[3],
+                file_offset_data[4]
+            );
+        } else {
+            panic!("Wrong number of offsets in pq_pivots");
+        }
+
+        (self.pq_table, nr, nc) = load_bin::<f32>(pq_table_file, file_offset_data[0]).unwrap();
+        if nr != NUM_PQ_CENTROIDS as u64 {
+            println!(
+                "Error reading pq_pivots file {}. file_num_centers = {} but expecting {} centers",
+                pq_table_file, nr, NUM_PQ_CENTROIDS
+            );
+            panic!("Error reading pq_pivots file at pivots data.");
+        }
+
+        self.dim = nc as usize;
+
+        (self.centroids, nr, nc) = load_bin::<f32>(pq_table_file, file_offset_data[1]).unwrap();
+        if nr != self.dim as u64 || nc != 1 {
+            eprintln!(
+                "Error reading centroids from pq_pivots file {}. file_dim = {}, file_cols = {} but expecting {} entries in 1 dimension.",
+                pq_table_file, nr, nc, self.dim
+            );
+            panic!("Error reading pq_pivots file at centroid data.");
+        }
+
+        let chunk_offsets_index = if use_old_filetype { 3 } else { 2 };
+
+        (self.chunk_offsets, nr, nc) =
+            load_bin::<usize>(pq_table_file, file_offset_data[chunk_offsets_index]).unwrap();
+
+        if nc != 1 || (nr != num_chunks as u64 + 1 && num_chunks != 0) {
+            eprintln!(
+                "Error loading chunk offsets file. numc: {} (should be 1). numr: {} (should be {} or 0 if we need to infer)",
+                nc, nr, num_chunks + 1
+            );
+            panic!("Error loading chunk offsets file");
+        }
+
+        self.num_pq_chunks = nr as usize - 1;
+        println!(
+            "Loaded PQ Pivots: #ctrs: {}, #dims: {}, #chunks: {}",
+            NUM_PQ_CENTROIDS, self.dim, self.num_pq_chunks
+        );
+
+        if std::path::Path::new(&rotmat_file).exists() {
+            (self.rotmat_tr, nr, nc) = load_bin::<f32>(&rotmat_file, 0).unwrap();
+        }
+
+        if nr != self.dim as u64 || nc != self.dim as u64 {
+            eprintln!("Error loading rotation matrix file");
+            panic!("Error loading rotation matrix file");
+        }
+        self.use_rotation = true;
+
+        // Allocate and compute transpose
+        self.tables_tr = vec![0.0; 256 * self.dim as usize];
+        for i in 0..256 {
+            for j in 0..self.dim {
+                self.tables_tr[j * 256 + i as usize] = self.pq_table[i * self.dim + j as usize];
+            }
+        }
     }
 }
 
@@ -428,7 +532,8 @@ mod fixed_chunk_pq_table_test {
         }
 
         let (data, offset_num, offset_dim) = load_bin::<u64>(pq_pivots_path, 0)?;
-        let file_offset_data = convert_types_u64_usize(&data, offset_num, offset_dim);
+        let file_offset_data =
+            convert_types_u64_usize(&data, offset_num as usize, offset_dim as usize);
         if offset_num != 4 {
             let error_message = format!("Error reading pq_pivots file {}. Offsets don't contain correct metadata, # offsets = {}, but expecting 4.", pq_pivots_path, offset_num);
             return Err(ANNError::log_pq_error(error_message));
@@ -436,7 +541,7 @@ mod fixed_chunk_pq_table_test {
 
         let (data, pq_center_num, dim) = load_bin::<f32>(pq_pivots_path, file_offset_data[0])?;
         let pq_table = data.to_vec();
-        if pq_center_num != NUM_PQ_CENTROIDS {
+        if pq_center_num != NUM_PQ_CENTROIDS as u64 {
             let error_message = format!(
                 "Error reading pq_pivots file {}. file_num_centers = {}, but expecting {} centers.",
                 pq_pivots_path, pq_center_num, NUM_PQ_CENTROIDS
@@ -452,13 +557,13 @@ mod fixed_chunk_pq_table_test {
         }
 
         let (data, chunk_offset_num, nc) = load_bin::<u32>(pq_pivots_path, file_offset_data[2])?;
-        let chunk_offsets = convert_types_u32_usize(&data, chunk_offset_num, nc);
-        if chunk_offset_num != num_pq_chunks + 1 || nc != 1 {
+        let chunk_offsets = convert_types_u32_usize(&data, chunk_offset_num as usize, nc as usize);
+        if chunk_offset_num != *num_pq_chunks as u64 + 1 || nc != 1 {
             let error_message = format!("Error reading pq_pivots file at chunk offsets; file has nr={}, nc={} but expecting nr={} and nc=1.", chunk_offset_num, nc, num_pq_chunks + 1);
             return Err(ANNError::log_pq_error(error_message));
         }
 
-        Ok((dim, pq_table, centroids, chunk_offsets))
+        Ok((dim as usize, pq_table, centroids, chunk_offsets))
     }
 }
 

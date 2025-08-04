@@ -1,22 +1,22 @@
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct QueryStats {
     pub total_us: f32, // total time to process query in micros
     pub io_us: f32,    // total time spent in IO
     pub cpu_us: f32,   // total time spent in CPU
 
-    n_4k: u32,         // # of 4kB reads
-    n_8k: u32,         // # of 8kB reads
-    n_12k: u32,        // # of 12kB reads
+    pub n_4k: u32,         // # of 4kB reads
+    pub n_8k: u32,         // # of 8kB reads
+    pub n_12k: u32,        // # of 12kB reads
     pub n_ios: u32,        // total # of IOs issued
-    read_size: u32,    // total # of bytes read
-    n_cmps_saved: u32, // # cmps saved
-    n_cmps: u32,       // # cmps
-    n_cache_hits: u32, // # cache_hits
-    n_hops: u32,       // # search hops
+    pub read_size: u32,    // total # of bytes read
+    pub n_cmps_saved: u32, // # cmps saved
+    pub n_cmps: u32,       // # cmps
+    pub n_cache_hits: u32, // # cache_hits
+    pub n_hops: u32,       // # search hops
 }
 
 #[inline]
-pub fn get_percentile_stats<T: Default>(
+pub fn get_percentile_stats<T: Default + Clone + Copy + PartialOrd>(
     stats: &[QueryStats],
     percentile: f32,
     member_fn: impl Fn(&QueryStats) -> T,
@@ -28,8 +28,9 @@ pub fn get_percentile_stats<T: Default>(
         vals[i] = member_fn(&stats[i]);
     }
 
-    vals.sort();
-    vals[percentile * len]
+    vals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+    vals[percentile as usize * len]
 }
 
 #[inline]

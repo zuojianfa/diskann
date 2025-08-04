@@ -121,7 +121,7 @@ impl PQStorage {
 
     pub fn read_pivot_metadata(&self) -> std::io::Result<(usize, usize)> {
         let (_, file_num_centers, file_dim) = load_bin::<f32>(&self.pivot_file, METADATA_SIZE)?;
-        Ok((file_num_centers, file_dim))
+        Ok((file_num_centers as usize, file_dim as usize))
     }
 
     pub fn load_pivot_data(
@@ -133,7 +133,7 @@ impl PQStorage {
         // Load file offset data. File saved as offset data(4*1) -> pivot data(centroid num*dim) -> centroid of dim data(dim*1) -> chunk offset data(chunksize+1*1)
         // Because we only can write u64 rather than usize, so the file stored as u64 type. Need to convert to usize when use.
         let (data, offset_num, nc) = load_bin::<u64>(&self.pivot_file, 0)?;
-        let file_offset_data = convert_types_u64_usize(&data, offset_num, nc);
+        let file_offset_data = convert_types_u64_usize(&data, offset_num as usize, nc as usize);
         if offset_num != 4 {
             let error_message = format!("Error reading pq_pivots file {}. Offsets don't contain correct metadata, # offsets = {}, but expecting 4.", &self.pivot_file, offset_num);
             return Err(ANNError::log_pq_error(error_message));
@@ -141,22 +141,23 @@ impl PQStorage {
 
         let (data, pivot_num, pivot_dim) = load_bin::<f32>(&self.pivot_file, file_offset_data[0])?;
         let full_pivot_data = data;
-        if pivot_num != *num_centers || pivot_dim != *dim {
+        if pivot_num != *num_centers as u64 || pivot_dim != *dim as u64 {
             let error_message = format!("Error reading pq_pivots file {}. file_num_centers = {}, file_dim = {} but expecting {} centers in {} dimensions.", &self.pivot_file, pivot_num, pivot_dim, num_centers, dim);
             return Err(ANNError::log_pq_error(error_message));
         }
 
         let (data, centroid_dim, nc) = load_bin::<f32>(&self.pivot_file, file_offset_data[1])?;
         let centroid = data;
-        if centroid_dim != *dim || nc != 1 {
+        if centroid_dim != *dim as u64 || nc != 1 {
             let error_message = format!("Error reading pq_pivots file {}. file_dim = {}, file_cols = {} but expecting {} entries in 1 dimension.", &self.pivot_file, centroid_dim, nc, dim);
             return Err(ANNError::log_pq_error(error_message));
         }
 
         let (data, chunk_offset_number, nc) =
             load_bin::<u32>(&self.pivot_file, file_offset_data[2])?;
-        let chunk_offsets = convert_types_u32_usize(&data, chunk_offset_number, nc);
-        if chunk_offset_number != *num_pq_chunks + 1 || nc != 1 {
+        let chunk_offsets =
+            convert_types_u32_usize(&data, chunk_offset_number as usize, nc as usize);
+        if chunk_offset_number != *num_pq_chunks as u64 + 1 || nc != 1 {
             let error_message = format!("Error reading pq_pivots file at chunk offsets; file has nr={}, nc={} but expecting nr={} and nc=1.", chunk_offset_number, nc, num_pq_chunks + 1);
             return Err(ANNError::log_pq_error(error_message));
         }

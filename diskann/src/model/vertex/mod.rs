@@ -6,5 +6,8 @@
 mod vertex;
 pub use vertex::Vertex;
 
+mod vertex_any;
+pub use vertex_any::*;
+
 mod dimension;
 pub use dimension::*;

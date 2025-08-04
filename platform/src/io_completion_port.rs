@@ -23,6 +23,9 @@ pub struct IOCompletionPort {
     io_completion_port: HANDLE,
 }
 
+unsafe impl Send for IOCompletionPort {}
+unsafe impl Sync for IOCompletionPort {}
+
 impl IOCompletionPort {
     /// Create a new IOCompletionPort.
     /// This function wraps the Windows CreateIoCompletionPort function, providing error handling and automatic resource management.

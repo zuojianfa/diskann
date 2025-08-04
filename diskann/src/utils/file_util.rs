@@ -212,7 +212,7 @@ pub fn save_data_in_base_dimensions<T: Default + Copy>(
 pub fn load_bin<T: Copy>(
     bin_file: &str,
     file_offset: usize,
-) -> std::io::Result<(Vec<T>, usize, usize)> {
+) -> std::io::Result<(Vec<T>, u64, u64)> {
     let mut reader = File::open(bin_file)?;
     reader.seek(std::io::SeekFrom::Start(file_offset as u64))?;
     let npts = reader.read_i32::<LittleEndian>()? as usize;
@@ -225,7 +225,15 @@ pub fn load_bin<T: Copy>(
     let ptr = buf.as_ptr() as *const T;
     let data = unsafe { std::slice::from_raw_parts(ptr, npts * dim) };
 
-    Ok((data.to_vec(), npts, dim))
+    Ok((data.to_vec(), npts as u64, dim as u64))
+}
+
+pub fn get_bin_metadata(bin_file: &str, file_offset: u64) -> std::io::Result<(u64, u64)> {
+    let mut reader = File::open(bin_file)?;
+    reader.seek(std::io::SeekFrom::Start(file_offset as u64))?;
+    let npts = reader.read_i32::<LittleEndian>()? as usize;
+    let dim = reader.read_i32::<LittleEndian>()? as usize;
+    Ok((npts as u64, dim as u64))
 }
 
 /// Get file size
@@ -425,8 +433,8 @@ mod file_util_test {
         assert_eq!(bytes_written, 32);
 
         let (load_data, load_num_pts, load_dims) = load_bin::<u64>(file_name, 0).unwrap();
-        assert_eq!(load_num_pts, num_pts);
-        assert_eq!(load_dims, dims);
+        assert_eq!(load_num_pts, num_pts as u64);
+        assert_eq!(load_dims, dims as u64);
         assert_eq!(load_data, data);
         std::fs::remove_file(file_name).unwrap();
     }
@@ -442,8 +450,8 @@ mod file_util_test {
         assert_eq!(bytes_written, 32);
 
         let (load_data, load_num_pts, load_dims) = load_bin::<u64>(file_name, offset).unwrap();
-        assert_eq!(load_num_pts, num_pts);
-        assert_eq!(load_dims, dims);
+        assert_eq!(load_num_pts, num_pts as u64);
+        assert_eq!(load_dims, dims as u64);
         assert_eq!(load_data, data);
         std::fs::remove_file(file_name).unwrap();
     }

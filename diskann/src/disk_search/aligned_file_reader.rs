@@ -1,12 +1,17 @@
-use crate::model::IOContext;
+use std::sync::Arc;
 
-pub trait AlignedFileReader {
+use crate::{
+    common::ANNResult,
+    model::{AlignedRead, IOContext},
+};
+
+pub trait AlignedFileReader: Send + Sync {
     // Returns the thread-specific context
     // Returns (io_context_t)(-1) if thread is not registered
-    fn get_ctx(&mut self) -> IOContext;
+    fn get_ctx(&self) -> ANNResult<Arc<IOContext>>;
 
     // Register thread-id for a context
-    fn register_thread(&mut self);
+    fn register_thread(&self) -> ANNResult<()>;
     // De-register thread-id for a context
     fn deregister_thread(&mut self);
     // De-register all threads
@@ -18,5 +23,9 @@ pub trait AlignedFileReader {
     fn close(&mut self);
 
     // Process batch of aligned requests in parallel (blocking call)
-    fn read(&mut self, read_reqs: &mut Vec<AlignedRead>, ctx: &mut IOContext);
+    fn read<T>(
+        &mut self,
+        read_reqs: &mut [AlignedRead<T>],
+        ctx: Option<&Arc<IOContext>>,
+    ) -> ANNResult<()>;
 }

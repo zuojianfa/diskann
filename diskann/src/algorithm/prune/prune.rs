@@ -90,6 +90,12 @@ where
                                 occlude_factor[j].max(neighbor2.distance / djk)
                             };
                         }
+                        _ => {
+                            unimplemented!(
+                                "Unsupported metric {:?}.",
+                                self.configuration.dist_metric
+                            );
+                        }
                     }
                 }
             }

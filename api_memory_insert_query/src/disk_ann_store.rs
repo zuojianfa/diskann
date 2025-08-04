@@ -1,18 +1,21 @@
+use std::ops::Mul;
+
 use diskann::{
     common::ANNResult,
-    index::ann_disk_index::{create_disk_index, ANNDiskIndex},
+    index::ann_disk_index::{ANNDiskIndex, create_disk_index},
     model::{
-        vertex::{DIM_104, DIM_128, DIM_256, DIM_512}, DiskIndexBuildParameters, IndexConfiguration, IndexWriteParametersBuilder
+        DiskIndexBuildParameters, IndexConfiguration, IndexWriteParametersBuilder,
+        vertex::{DIM_104, DIM_128, DIM_256, DIM_512},
     },
     storage::DiskIndexStorage,
-    utils::{load_metadata_from_file, round_up, Timer},
+    utils::{Timer, load_metadata_from_file, round_up},
 };
 
-use vector::{FullPrecisionDistance, Metric};
+use vector::{FullPrecisionDistance, FullPrecisionDistanceAny, Metric};
 
 /// The main function to build a disk index
 #[allow(clippy::too_many_arguments)]
-fn build_disk_index<T>(
+pub fn build_disk_index<T>(
     metric: Metric,
     data_path: &str,
     r: u32,
@@ -25,11 +28,12 @@ fn build_disk_index<T>(
     use_opq: bool,
 ) -> ANNResult<()>
 where
-    T: Default + Copy + Sync + Send + Into<f32>,
+    T: Default + Copy + Sync + Send + Into<f32> + Mul + From<f32> + PartialOrd + 'static,
     [T; DIM_104]: FullPrecisionDistance<T, DIM_104>,
     [T; DIM_128]: FullPrecisionDistance<T, DIM_128>,
     [T; DIM_256]: FullPrecisionDistance<T, DIM_256>,
     [T; DIM_512]: FullPrecisionDistance<T, DIM_512>,
+    [T]: FullPrecisionDistanceAny<T>,
 {
     let disk_index_build_parameters =
         DiskIndexBuildParameters::new(search_ram_limit_gb, index_build_ram_limit_gb)?;
@@ -68,9 +72,9 @@ where
 
 #[cfg(test)]
 mod tests {
+    use crate::disk_ann_store::build_disk_index;
     use diskann::common::ANNResult;
     use vector::Metric;
-    use crate::disk_ann_store::build_disk_index;
 
     const VECTOR_FILE: &str = "test/input/embeddings.json";
     const INPUT_VECTOR_FILE: &str = "test/input/saved_vector_file.data";

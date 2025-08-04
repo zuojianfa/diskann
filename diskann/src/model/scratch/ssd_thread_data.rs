@@ -32,6 +32,12 @@ impl<T: Default + Copy, const N: usize> SSDThreadData<T, N> {
     }
 }
 
+impl<T: Default + Copy, const N: usize> Scratch for SSDThreadData<T, N> {
+    fn clear(&mut self) {
+        self.clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::model::Neighbor;

@@ -236,7 +236,8 @@ impl<T> DiskIndexStorage<T> {
         }
 
         let (data, offset_num, offset_dim) = load_bin::<u64>(pq_pivots_path, 0)?;
-        let file_offset_data = convert_types_u64_usize(&data, offset_num, offset_dim);
+        let file_offset_data =
+            convert_types_u64_usize(&data, offset_num as usize, offset_dim as usize);
         if offset_num != 4 {
             let error_message = format!("Error reading pq_pivots file {}. Offsets don't contain correct metadata, # offsets = {}, but expecting 4.", pq_pivots_path, offset_num);
             return Err(ANNError::log_pq_error(error_message));
@@ -244,7 +245,7 @@ impl<T> DiskIndexStorage<T> {
 
         let (data, pivot_num, dim) = load_bin::<f32>(pq_pivots_path, file_offset_data[0])?;
         let pq_table = data.to_vec();
-        if pivot_num != NUM_PQ_CENTROIDS {
+        if pivot_num != NUM_PQ_CENTROIDS as u64 {
             let error_message = format!(
                 "Error reading pq_pivots file {}. file_num_centers = {}, but expecting {} centers.",
                 pq_pivots_path, pivot_num, NUM_PQ_CENTROIDS
@@ -260,14 +261,14 @@ impl<T> DiskIndexStorage<T> {
         }
 
         let (data, chunk_offset_num, nc) = load_bin::<u32>(pq_pivots_path, file_offset_data[2])?;
-        let chunk_offsets = convert_types_u32_usize(&data, chunk_offset_num, nc);
-        if chunk_offset_num != num_pq_chunks + 1 || nc != 1 {
+        let chunk_offsets = convert_types_u32_usize(&data, chunk_offset_num as usize, nc as usize);
+        if chunk_offset_num != *num_pq_chunks as u64 + 1 || nc != 1 {
             let error_message = format!("Error reading pq_pivots file at chunk offsets; file has nr={}, nc={} but expecting nr={} and nc=1.", chunk_offset_num, nc, num_pq_chunks + 1);
             return Err(ANNError::log_pq_error(error_message));
         }
 
         Ok(PQPivotData {
-            dim,
+            dim: dim as usize,
             pq_table,
             centroids,
             chunk_offsets,

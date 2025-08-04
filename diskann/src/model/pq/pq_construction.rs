@@ -305,7 +305,7 @@ mod pq_test {
         generate_pq_pivots(&mut train_data, 5, 8, 2, 2, 5, &mut pq_storage).unwrap();
 
         let (data, nr, nc) = load_bin::<u64>(pivot_file_name, 0).unwrap();
-        let file_offset_data = convert_types_u64_usize(&data, nr, nc);
+        let file_offset_data = convert_types_u64_usize(&data, nr as usize, nc as usize);
         assert_eq!(file_offset_data[0], METADATA_SIZE);
         assert_eq!(nr, 4);
         assert_eq!(nc, 1);
@@ -326,7 +326,7 @@ mod pq_test {
         assert_eq!(nc, 1);
 
         let (data, nr, nc) = load_bin::<u32>(pivot_file_name, file_offset_data[2]).unwrap();
-        let chunk_offsets = convert_types_u32_usize(&data, nr, nc);
+        let chunk_offsets = convert_types_u32_usize(&data, nr as usize, nc as usize);
         assert_eq!(chunk_offsets[0], 0);
         assert_eq!(chunk_offsets[1], 4);
         assert_eq!(chunk_offsets[2], 8);

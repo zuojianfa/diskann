@@ -22,7 +22,7 @@ impl<const N: usize> FullPrecisionDistance<f32, N> for [f32; N] {
         match metric {
             Metric::L2 => distance_l2_vector_f32::<N>(a, b),
             Metric::Cosine => distance_cosine_vector_f32::<N>(a, b),
-            //_ => panic!("Not supported Metric type {:?}", metric),
+            _ => panic!("Not supported Metric type {:?}", metric),
         }
     }
 }

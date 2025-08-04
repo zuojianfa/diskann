@@ -6,7 +6,9 @@
 
 //! ANN disk index abstraction
 
-use vector::FullPrecisionDistance;
+use std::ops::Mul;
+
+use vector::{FullPrecisionDistance, FullPrecisionDistanceAny};
 
 use crate::model::vertex::{DIM_104, DIM_128, DIM_256, DIM_512};
 use crate::model::{DiskIndexBuildParameters, IndexConfiguration};
@@ -51,11 +53,21 @@ pub fn create_disk_index<'a, T>(
     storage: DiskIndexStorage<T>,
 ) -> ANNResult<Box<dyn ANNDiskIndex<T> + 'a>>
 where
-    T: Default + Copy + Sync + Send + Into<f32> + 'a,
+    T: Default
+        + Copy
+        + Sync
+        + Send
+        + Into<f32>
+        + Mul
+        + From<f32>
+        + Into<f32>
+        + PartialOrd
+        + 'static,
     [T; DIM_104]: FullPrecisionDistance<T, DIM_104>,
     [T; DIM_128]: FullPrecisionDistance<T, DIM_128>,
     [T; DIM_256]: FullPrecisionDistance<T, DIM_256>,
     [T; DIM_512]: FullPrecisionDistance<T, DIM_512>,
+    [T]: FullPrecisionDistanceAny<T>,
 {
     match config.aligned_dim {
         DIM_104 => {

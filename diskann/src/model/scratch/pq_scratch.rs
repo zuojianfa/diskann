@@ -8,7 +8,10 @@
 
 use std::mem::size_of;
 
-use crate::common::{ANNResult, AlignedBoxWithSlice};
+use crate::{
+    common::{ANNResult, AlignedBoxWithSlice},
+    utils::as_mut_slice,
+};
 
 const MAX_PQ_CHUNKS: usize = 512;
 
@@ -48,6 +51,24 @@ impl PQScratch {
             rotated_query,
             aligned_query_float,
         })
+    }
+
+    pub fn initialize<T>(&self, dim: usize, query: &[T], norm: f32)
+    where
+        T: Into<f32> + Copy,
+    {
+        let rotated_query = as_mut_slice(self.rotated_query.as_slice());
+        let aligned_query_float = as_mut_slice(self.aligned_query_float.as_slice());
+
+        for d in 0..dim {
+            if norm != 1.0 {
+                rotated_query[d] = query[d].into() / norm;
+                aligned_query_float[d] = query[d].into() / norm;
+            } else {
+                rotated_query[d] = query[d].into();
+                aligned_query_float[d] = query[d].into();
+            }
+        }
     }
 
     /// Set rotated_query and aligned_query_float values

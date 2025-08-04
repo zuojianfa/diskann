@@ -14,6 +14,12 @@ pub enum Metric {
     /// Cosine similarity
     /// TODO: T should be float for Cosine distance
     Cosine,
+
+    /// Inner Product
+    InnerProduct,
+
+    /// The simple L2 distance
+    FastL2,
 }
 
 #[derive(thiserror::Error, Debug)]

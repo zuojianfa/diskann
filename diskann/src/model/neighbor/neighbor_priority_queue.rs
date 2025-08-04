@@ -131,6 +131,10 @@ impl NeighborPriorityQueue {
         self.size = 0;
         self.cur = 0;
     }
+
+    pub fn has_unexpanded_node(&self) -> bool {
+        self.cur < self.size
+    }
 }
 
 impl std::ops::Index<usize> for NeighborPriorityQueue {

@@ -9,3 +9,6 @@ pub use inmem_dataset::InmemDataset;
 
 mod disk_scratch_dataset;
 pub use disk_scratch_dataset::*;
+
+mod disk_scratch_dataset_any;
+pub use disk_scratch_dataset_any::*;

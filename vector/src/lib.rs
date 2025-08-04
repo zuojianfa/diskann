@@ -11,13 +11,16 @@
 // mod f32x16;
 // Uncomment above 2 to experiment with f32x16
 mod distance;
+mod distance_any;
 mod half;
 mod l2_float_distance;
+mod l2_float_distance_any;
 mod metric;
 mod utils;
 
 pub use crate::half::Half;
 pub use distance::FullPrecisionDistance;
+pub use distance_any::FullPrecisionDistanceAny;
 pub use metric::Metric;
 pub use utils::prefetch_vector;
 

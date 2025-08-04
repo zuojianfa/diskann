@@ -2,7 +2,9 @@
  * Copyright (c) Microsoft Corporation. All rights reserved.
  * Licensed under the MIT license.
  */
-#![allow(dead_code)] // Todo: Remove this when the disk index query code is complete.
+#![allow(dead_code)]
+
+// Todo: Remove this when the disk index query code is complete.
 use crate::common::ANNError;
 
 use platform::{FileHandle, IOCompletionPort};

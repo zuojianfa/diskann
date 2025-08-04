@@ -3,7 +3,7 @@
  * Licensed under the MIT license.
  */
 use num_traits::Num;
-use std::sync::Mutex;
+use std::{slice::from_raw_parts_mut, sync::Mutex};
 
 /// Non recursive mutex
 pub type NonRecursiveMutex = Mutex<()>;
@@ -88,6 +88,12 @@ convert_types!(convert_types_usize_u64, usize, u64);
 convert_types!(convert_types_u64_usize, u64, usize);
 convert_types!(convert_types_u32_usize, u32, usize);
 convert_types!(convert_types_u64_u32, u64, u32);
+
+pub fn as_mut_slice<T>(data: &[T]) -> &mut [T] {
+    let len = data.len();
+    let ptr = data.as_ptr() as *mut T;
+    unsafe { from_raw_parts_mut(ptr, len) }
+}
 
 #[cfg(test)]
 mod file_util_test {

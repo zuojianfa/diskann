@@ -1,3 +1,4 @@
+use std::slice::from_raw_parts_mut;
 /*
  * Copyright (c) Microsoft Corporation. All rights reserved.
  * Licensed under the MIT license.
@@ -23,6 +24,7 @@ use winapi::{
 };
 
 use crate::common::{ANNError, ANNResult};
+use crate::disk_search::AlignedFileReader;
 use crate::model::IOContext;
 
 pub const MAX_IO_CONCURRENCY: usize = 128; // To do: explore the optimal value for this. The current value is taken from C++ code.
@@ -39,11 +41,11 @@ pub struct AlignedRead<'a, T> {
 
     /// where to read into
     /// aligned_buf and its len need to be aligned with DISK_IO_ALIGNMENT
-    aligned_buf: &'a mut [T],
+    aligned_buf: &'a [T],
 }
 
 impl<'a, T> AlignedRead<'a, T> {
-    pub fn new(offset: u64, aligned_buf: &'a mut [T]) -> ANNResult<Self> {
+    pub fn new(offset: u64, aligned_buf: &'a [T]) -> ANNResult<Self> {
         Self::assert_is_aligned(offset as usize)?;
         Self::assert_is_aligned(std::mem::size_of_val(aligned_buf))?;
 
@@ -88,12 +90,13 @@ impl WindowsAlignedFileReader {
             ctx_map: Lazy::new(|| ShardedLock::new(HashMap::new())),
         };
 
-        reader.register_thread()?;
         Ok(reader)
     }
+}
 
+impl AlignedFileReader for WindowsAlignedFileReader {
     // Register the io context for a thread if it hasn't been registered.
-    pub fn register_thread(&self) -> ANNResult<()> {
+    fn register_thread(&self) -> ANNResult<()> {
         let mut ctx_map = self.ctx_map.write().map_err(|_| {
             ANNError::log_lock_poison_error("unable to acquire read lock on ctx_map".to_string())
         })?;
@@ -130,7 +133,7 @@ impl WindowsAlignedFileReader {
     }
 
     // Get the reference counted io context for the current thread.
-    pub fn get_ctx(&self) -> ANNResult<Arc<IOContext>> {
+    fn get_ctx(&self) -> ANNResult<Arc<IOContext>> {
         let ctx_map = self.ctx_map.read().map_err(|_| {
             ANNError::log_lock_poison_error("unable to acquire read lock on ctx_map".to_string())
         })?;
@@ -146,7 +149,18 @@ impl WindowsAlignedFileReader {
     }
 
     // Read the data from the file by sending concurrent io requests in batches.
-    pub fn read<T>(&self, read_requests: &mut [AlignedRead<T>], ctx: &IOContext) -> ANNResult<()> {
+    fn read<T>(
+        &mut self,
+        read_requests: &mut [AlignedRead<T>],
+        ctx: Option<&Arc<IOContext>>,
+    ) -> ANNResult<()> {
+        //ctx: &mut IOContext;
+        let Some(ctx) = ctx else {
+            return Err(ANNError::log_index_error(
+                "Failed to find io context for the current thread, please call WindowsAlignedFileReader::register_thread first.".to_string(),
+            ));
+        };
+
         let n_requests = read_requests.len();
         let n_batches = (n_requests + MAX_IO_CONCURRENCY - 1) / MAX_IO_CONCURRENCY;
 
@@ -162,7 +176,10 @@ impl WindowsAlignedFileReader {
                 let os = &mut overlapped_in_out[j];
 
                 match unsafe {
-                    read_file_to_slice(&ctx.file_handle, req.aligned_buf, os, req.offset)
+                    let len = req.aligned_buf.len();
+                    let buff = from_raw_parts_mut(req.aligned_buf.as_ptr() as *mut T, len);
+
+                    read_file_to_slice(&ctx.file_handle, buff, os, req.offset)
                 } {
                     Ok(_) => {}
                     Err(error) => {
@@ -198,6 +215,22 @@ impl WindowsAlignedFileReader {
         }
 
         Ok(())
+    }
+
+    fn deregister_thread(&mut self) {
+        todo!()
+    }
+
+    fn deregister_all_threads(&mut self) {
+        todo!()
+    }
+
+    fn open(&mut self, fname: &str) {
+        self.register_thread();
+    }
+
+    fn close(&mut self) {
+        todo!()
     }
 }
 
@@ -243,8 +276,9 @@ mod tests {
 
     #[test]
     fn test_read() {
-        let reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
-        let ctx = reader.get_ctx().unwrap();
+        let mut reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
+        reader.register_thread().unwrap();
+        let mut ctx = IOContext::new();
 
         let read_length = 512; // adjust according to your logic
         let num_read = 10;
@@ -264,14 +298,15 @@ mod tests {
             })
             .collect();
 
-        let result = reader.read(&mut aligned_reads, &ctx);
+        let result = reader.read(&mut aligned_reads, Some(&Arc::new(ctx)));
         assert!(result.is_ok());
     }
 
     #[test]
     fn test_read_disk_index_by_sector() {
-        let reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
-        let ctx = reader.get_ctx().unwrap();
+        let mut reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
+        reader.register_thread().unwrap();
+        let mut ctx = IOContext::new();
 
         let read_length = SECTOR_LEN; // adjust according to your logic
         let num_sector = 10;
@@ -292,7 +327,7 @@ mod tests {
             })
             .collect();
 
-        let result = reader.read(&mut aligned_reads, &ctx);
+        let result = reader.read(&mut aligned_reads, Some(&Arc::new(ctx)));
         assert!(result.is_ok());
 
         aligned_reads.iter().for_each(|read| {
@@ -375,24 +410,25 @@ mod tests {
 
     #[test]
     fn test_read_no_requests() {
-        let reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
-        let ctx = reader.get_ctx().unwrap();
+        let mut reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
+        let ctx_arc = reader.get_ctx().unwrap();
 
         let mut read_requests = Vec::<AlignedRead<u8>>::new();
-        let result = reader.read(&mut read_requests, &ctx);
+        let mut ctx = Arc::try_unwrap(ctx_arc).unwrap_or_default();
+        let result = reader.read(&mut read_requests, Some(&Arc::new(ctx)));
         assert!(result.is_ok());
     }
 
     #[test]
     fn test_get_ctx() {
-        let reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
+        let mut reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
         let result = reader.get_ctx();
         assert!(result.is_ok());
     }
 
     #[test]
     fn test_register_thread() {
-        let reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
+        let mut reader = WindowsAlignedFileReader::new(TEST_INDEX_PATH).unwrap();
         let result = reader.register_thread();
         assert!(result.is_ok());
     }

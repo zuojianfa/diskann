@@ -80,6 +80,9 @@ pub enum ANNError {
         actual_size: usize,
         expected_actual_file_size: usize,
     },
+
+    #[error("Other: {err}")]
+    Other { err: String },
 }
 
 impl ANNError {

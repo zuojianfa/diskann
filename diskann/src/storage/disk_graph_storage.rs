@@ -6,10 +6,11 @@
 
 //! Disk graph storage
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::{
-    common::ANNResult,
+    common::{ANNError, ANNResult},
+    disk_search::AlignedFileReader,
     model::{AlignedRead, IOContext, WindowsAlignedFileReader},
 };
 
@@ -17,7 +18,7 @@ use crate::{
 /// One thread has one storage instance
 pub struct DiskGraphStorage {
     /// Disk graph reader
-    disk_graph_reader: Arc<WindowsAlignedFileReader>,
+    disk_graph_reader: Arc<Mutex<WindowsAlignedFileReader>>,
 
     /// IOContext of current thread
     ctx: Arc<IOContext>,
@@ -25,16 +26,22 @@ pub struct DiskGraphStorage {
 
 impl DiskGraphStorage {
     /// Create a new DiskGraphStorage instance
-    pub fn new(disk_graph_reader: Arc<WindowsAlignedFileReader>) -> ANNResult<Self> {
-        let ctx = disk_graph_reader.get_ctx()?;
+    pub fn new(disk_graph_reader: Arc<Mutex<WindowsAlignedFileReader>>) -> ANNResult<Self> {
+        let ctx = disk_graph_reader
+            .lock()
+            .map_err(|_err| ANNError::Other {
+                err: "()".to_owned(),
+            })?
+            .get_ctx()?;
         Ok(Self {
-            disk_graph_reader,
+            disk_graph_reader: disk_graph_reader.clone(),
             ctx,
         })
     }
 
     /// Read disk graph data
     pub fn read<T>(&self, read_requests: &mut [AlignedRead<T>]) -> ANNResult<()> {
-        self.disk_graph_reader.read(read_requests, &self.ctx)
+        let mut reader = self.disk_graph_reader.lock().unwrap();
+        reader.read(read_requests, Some(&self.ctx))
     }
 }

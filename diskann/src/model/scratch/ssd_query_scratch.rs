@@ -35,6 +35,17 @@ pub struct SSDQueryScratch<T: Default + Copy, const N: usize> {
 
     // Full return set.
     pub full_return_set: Vec<Neighbor>,
+
+    pub coord_scratch: Vec<T>, // MUST BE AT LEAST [sizeof(T) * data_dim]
+
+    pub sector_scratch: Vec<u8>, // MUST BE AT LEAST [MAX_N_SECTOR_READS * SECTOR_LEN]
+
+    pub sector_idx: usize,
+
+    // may duplicate with id_scratch
+    pub visited: HashSet<usize>,
+    // TODO: what is retset for? may duplicate with best_candidates
+    //retset: NeighborPriorityQueue,
 }
 
 //
@@ -66,11 +77,29 @@ impl<T: Copy + Default, const N: usize> SSDQueryScratch<T, N> {
             id_scratch,
             best_candidates,
             full_return_set,
+            coord_scratch: Vec::new(),
+            sector_scratch: Vec::new(),
+            sector_idx: 0,
+            visited: HashSet::new(),
+            //retset: retset,
         })
     }
 
     pub fn pq_scratch(&mut self) -> &Option<Box<PQScratch>> {
         &self.pq_scratch
+    }
+
+    pub fn aligned_query_t(&self) -> &AlignedBoxWithSlice<T> {
+        return &self.query;
+    }
+
+    pub fn reset(&mut self) {
+        // self.scratch_dataset.();
+        // self.query();
+        self.pq_scratch = None;
+        self.id_scratch.clear();
+        self.best_candidates.clear();
+        self.full_return_set.clear();
     }
 }
 
